@@ -17,6 +17,11 @@ const state = {
 const $ = (sel) => document.querySelector(sel);
 const isAdmin = () => state.me && state.me.role === 'admin';
 
+// Номер версии под формой входа: видно, какая сборка сейчас на сервере.
+fetch('/healthz').then((r) => r.json()).then((j) => {
+  if (j.version) $('#app-version').textContent = `версия ${j.version}`;
+}).catch(() => {});
+
 async function api(method, url, body) {
   const isForm = body instanceof FormData;
   const res = await fetch(url, {

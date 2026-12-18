@@ -517,7 +517,8 @@ app.get('/api/storage', auth, adminOnly, (req, res) => {
   res.json({ files_mb: Math.round((bytes / 1048576) * 10) / 10, warn_at_mb: 5120 });
 });
 
-app.get('/healthz', (req, res) => res.json({ ok: true }));
+const { version: APP_VERSION } = require('./package.json');
+app.get('/healthz', (req, res) => res.json({ ok: true, version: APP_VERSION }));
 
 const PORT = Number(process.env.PORT || 3000);
 if (require.main === module) {

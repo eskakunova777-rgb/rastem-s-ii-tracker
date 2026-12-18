@@ -48,6 +48,47 @@ docker compose up -d --build
 
 База и файлы лежат в томе `tracker-data` (`/data` внутри контейнера).
 
+## Автодеплой на сервер
+
+Каждый `git push` в ветку `main` сам обновляет трекер на https://tracker.evskakunova-ai.ru.
+
+1. GitHub Actions (`.github/workflows/deploy.yml`) прогоняет тесты.
+2. Если тесты прошли, Actions заходит на сервер по SSH. Ключу разрешена одна команда: `/opt/tracker-deploy/deploy.sh`.
+3. Скрипт берёт свежий код из GitHub, делает копию базы в `backups/predeploy/`, пересобирает контейнер и ждёт ответа `/healthz`.
+4. Если новая версия не поднялась за 90 секунд, скрипт возвращает прежние файлы и прежний образ.
+
+Правки только в `*.md`, `images/` и `info/` деплой не запускают. Запустить вручную: вкладка Actions → «Деплой на сервер» → Run workflow.
+
+Секреты репозитория: `VPS_HOST`, `VPS_SSH_KEY` (закрытая часть ключа деплоя), `VPS_KNOWN_HOSTS` (отпечаток сервера).
+
+### Развернуть с нуля на новом сервере
+
+```bash
+git clone https://github.com/eskakunova777-rgb/rastem-s-ii-tracker.git /opt/tracker
+cd /opt/tracker
+cp .env.example .env      # вписать свои логины и пароли
+docker network create freelance-backend   # если сети ещё нет; нужен Traefik с certresolver letsencrypt
+docker compose up -d --build
+```
+
+Затем положить `deploy.sh` в `/opt/tracker-deploy/`, сделать там `git clone` этого репозитория в `src/` и добавить ключ деплоя в `authorized_keys` с ограничением `restrict,command="/opt/tracker-deploy/deploy.sh"`.
+
+### Восстановить данные
+
+Копии базы: `/opt/tracker/backups/tracker-ГГГГ-ММ-ДД.db` (каждую ночь, 14 последних) и `backups/predeploy/` (перед каждым деплоем).
+
+```bash
+cd /opt/tracker
+docker compose stop
+docker run --rm -v tracker_tracker-data:/data -v "$PWD/backups:/b" alpine \
+  sh -c 'mkdir -p /data/broken && cp /data/tracker.db* /data/broken/; cp /b/tracker-ГГГГ-ММ-ДД.db /data/tracker.db; rm -f /data/tracker.db-wal /data/tracker.db-shm; chown 1000:1000 /data/tracker.db'
+docker compose up -d
+```
+
+### Откатить код
+
+`git revert <коммит>` и `git push`: автодеплой выкатит прежнюю версию.
+
 ## API ассистента
 
 Владелец выпускает ключ в «Настройках». Все запросы с заголовком `Authorization: Bearer <ключ>`.

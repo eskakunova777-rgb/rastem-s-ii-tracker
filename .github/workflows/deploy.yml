@@ -1,0 +1,41 @@
+# Автодеплой: каждый push в main -> тесты -> обновление трекера на сервере.
+# Ключ в секрете VPS_SSH_KEY может запустить на сервере только /opt/tracker-deploy/deploy.sh.
+name: Деплой на сервер
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'images/**', 'info/**']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-tracker
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ключ и отпечаток сервера
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Обновить трекер на сервере
+        run: ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes root@${{ secrets.VPS_HOST }} deploy
+      - name: Проверить сайт
+        run: |
+          sleep 15
+          curl -fsS https://tracker.evskakunova-ai.ru/healthz
