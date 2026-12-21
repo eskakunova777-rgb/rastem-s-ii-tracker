@@ -9,4 +9,5 @@ RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --start-interval=2s CMD wget -qO- http://127.0.0.1:3000/healthz || exit 1
-CMD ["node", "server.js"]
+# ПРОВЕРКА ОТКАТА: этот образ специально не запускается. Ветка только для теста, в main не сливать.
+CMD ["node", "-e", "console.error(\"Тестовый сбой: проверка отката\"); process.exit(1)"]
