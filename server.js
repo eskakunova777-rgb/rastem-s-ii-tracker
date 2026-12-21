@@ -151,6 +151,21 @@ app.patch('/api/me', auth, (req, res) => {
   res.json({ ok: true });
 });
 
+// Смена своего логина. Нужен текущий пароль, чтобы чужая открытая сессия не могла его поменять.
+app.post('/api/me/login', auth, (req, res) => {
+  const { password, new_login: rawLogin } = req.body || {};
+  const newLogin = String(rawLogin || '').trim();
+  const user = db.prepare('SELECT pass_hash FROM users WHERE id = ?').get(req.user.id);
+  if (!verifyPassword(String(password || ''), user.pass_hash)) return fail(res, 400, 'Пароль неверный');
+  if (!/^[A-Za-z0-9._-]{4,40}$/.test(newLogin)) {
+    return fail(res, 400, 'Логин: от 4 до 40 символов, латинские буквы, цифры, точка, дефис, подчёркивание');
+  }
+  if (newLogin === req.user.login) return fail(res, 400, 'Это ваш текущий логин');
+  if (db.prepare('SELECT 1 FROM users WHERE login = ?').get(newLogin)) return fail(res, 409, 'Такой логин уже занят');
+  db.prepare('UPDATE users SET login = ? WHERE id = ?').run(newLogin, req.user.id);
+  res.json({ ok: true });
+});
+
 app.post('/api/me/password', auth, (req, res) => {
   const { old_password: oldPass, new_password: newPass } = req.body || {};
   const user = db.prepare('SELECT pass_hash FROM users WHERE id = ?').get(req.user.id);
