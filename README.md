@@ -48,18 +48,36 @@ docker compose up -d --build
 
 База и файлы лежат в томе `tracker-data` (`/data` внутри контейнера).
 
-## Автодеплой на сервер
+## Автодеплой на сервер (CI/CD)
 
-Каждый `git push` в ветку `main` сам обновляет трекер на https://tracker.evskakunova-ai.ru.
+Образ трекера собирается в GitHub Actions, хранится в GitHub Container Registry
+(`ghcr.io/eskakunova777-rgb/rastem-s-ii-tracker`), а сервер только скачивает готовый образ.
 
-1. GitHub Actions (`.github/workflows/deploy.yml`) прогоняет тесты.
-2. Если тесты прошли, Actions заходит на сервер по SSH. Ключу разрешена одна команда: `/opt/tracker-deploy/deploy.sh`.
-3. Скрипт берёт свежий код из GitHub, делает копию базы в `backups/predeploy/`, пересобирает контейнер и ждёт ответа `/healthz`.
-4. Если новая версия не поднялась за 90 секунд, скрипт возвращает прежние файлы и прежний образ.
+```
+feature/*  --PR-->  develop  --PR-->  main
+                       |                |
+               тесты, сборка,     тесты, сборка, образ :latest в ghcr.io,
+             образ :develop       деплой по SSH, проверка сайта
+```
 
-Правки только в `*.md`, `images/` и `info/` деплой не запускают. Запустить вручную: вкладка Actions → «Деплой на сервер» → Run workflow.
+Ветки (GitFlow):
+- `main`: то, что работает на https://tracker.evskakunova-ai.ru. Меняется только через pull request из `develop`.
+- `develop`: рабочая ветка, сюда сливаются доработки. Образ с тегом `develop` на сервер не попадает.
+- `feature/<что-делаем>`: одна доработка = одна ветка от `develop`.
 
-Секреты репозитория: `VPS_HOST`, `VPS_SSH_KEY` (закрытая часть ключа деплоя), `VPS_KNOWN_HOSTS` (отпечаток сервера).
+Workflow `.github/workflows/deploy.yml`:
+1. **Тесты** (`npm test`).
+2. **Сборка образа** и пуш в ghcr.io с тегами `sha-<коммит>` и `latest` (из main) или `develop`. В pull request образ только собирается, без пуша. Вход в реестр через встроенный `GITHUB_TOKEN`.
+3. **Деплой** (только main): `appleboy/ssh-action` заходит на сервер. Ключу разрешена одна команда, `/opt/tracker-deploy/deploy.sh`. Скрипт скачивает образ нужного коммита, делает копию базы в `backups/predeploy/`, перезапускает контейнер и ждёт ответа `/healthz` до 90 секунд. Если новая версия не поднялась, он возвращает прежний образ.
+4. **Проверка сайта**: `curl https://tracker.evskakunova-ai.ru/healthz`.
+
+Файлы сервера лежат в папке `deploy/`: `deploy.sh` и `docker-compose.server.yml` (на сервере это `/opt/tracker/docker-compose.yml`). Обычный `docker-compose.yml` в корне нужен для сборки и запуска на своём компьютере.
+
+Правки только в `*.md`, `images/` и `info/` деплой не запускают. Запустить вручную: вкладка Actions → CI/CD → Run workflow.
+
+Секреты репозитория: `VPS_HOST`, `VPS_SSH_KEY` (закрытая часть ключа деплоя), `VPS_FINGERPRINT` (отпечаток ключа сервера, защита от подмены), `VPS_KNOWN_HOSTS` (от прошлой версии деплоя).
+
+Откат вручную на сервере: `docker tag tracker-tracker:prev tracker-tracker:latest && cd /opt/tracker && docker compose up -d`.
 
 ### Развернуть с нуля на новом сервере
 
