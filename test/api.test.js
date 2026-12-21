@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tracker-test-'));
 process.env.DATA_DIR = tmp;
+process.env.ADMIN_LOGIN = 'owner-test';
 process.env.ADMIN_PASSWORD = 'test-admin-pass';
 process.env.ASSISTANT_PASSWORD = 'test-assistant-pass';
 const app = require('../server');
@@ -19,7 +20,7 @@ test.before(async () => {
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  jar.admin = await login('evgenia', 'test-admin-pass');
+  jar.admin = await login('owner-test', 'test-admin-pass');
   jar.assistant = await login('assistant', 'test-assistant-pass');
 });
 
@@ -139,6 +140,19 @@ test('5. смена имени и пароля в профиле', async () => {
   assert.equal((await call('profile', 'POST', '/api/me/password', { old_password: 'first-password', new_password: 'short' })).status, 400);
   assert.equal((await call('profile', 'POST', '/api/me/password', { old_password: 'first-password', new_password: 'second-password' })).status, 200);
   await login('profile', 'second-password');
+});
+
+test('5б. смена логина в профиле', async () => {
+  await call('admin', 'POST', '/api/users', { login: 'oldname', name: 'Логин', role: 'assistant', password: 'login-pass-1' });
+  jar.renamed = await login('oldname', 'login-pass-1');
+  const change = (body) => call('renamed', 'POST', '/api/me/login', body);
+  assert.equal((await change({ password: 'wrong', new_login: 'newname' })).status, 400);
+  assert.equal((await change({ password: 'login-pass-1', new_login: 'a b' })).status, 400);
+  assert.equal((await change({ password: 'login-pass-1', new_login: 'owner-test' })).status, 409);
+  assert.equal((await change({ password: 'login-pass-1', new_login: 'newname' })).status, 200);
+  assert.equal((await call('renamed', 'GET', '/api/me')).data.login, 'newname'); // текущая сессия жива
+  assert.equal((await call(null, 'POST', '/api/login', { login: 'oldname', password: 'login-pass-1' })).status, 401);
+  await login('newname', 'login-pass-1');
 });
 
 test('6. владелец добавляет члена команды, ассистент нет', async () => {

@@ -93,13 +93,15 @@ function seed() {
   }
   const users = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
   if (users === 0) {
+    const adminLogin = process.env.ADMIN_LOGIN;
     const adminPass = process.env.ADMIN_PASSWORD;
     const asstPass = process.env.ASSISTANT_PASSWORD;
-    if (!adminPass || !asstPass) {
-      throw new Error('Задайте ADMIN_PASSWORD и ASSISTANT_PASSWORD для первого запуска');
+    // Логин владельца не берётся по умолчанию: его нельзя угадать из открытого кода.
+    if (!adminLogin || !adminPass || !asstPass) {
+      throw new Error('Задайте ADMIN_LOGIN, ADMIN_PASSWORD и ASSISTANT_PASSWORD для первого запуска');
     }
     const ins = db.prepare('INSERT INTO users (login, name, role, pass_hash) VALUES (?, ?, ?, ?)');
-    ins.run(process.env.ADMIN_LOGIN || 'evgenia', 'Евгения', 'admin', hashPassword(adminPass));
+    ins.run(adminLogin, 'Евгения', 'admin', hashPassword(adminPass));
     ins.run(process.env.ASSISTANT_LOGIN || 'assistant', 'Ассистент (ИИ)', 'assistant', hashPassword(asstPass));
   }
 }

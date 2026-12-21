@@ -88,6 +88,12 @@
         <label>Имя <input name="name" required></label>
         <button class="primary">Сохранить имя</button>
       </form>
+      <h2>Смена логина</h2>
+      <form id="change-login-form" class="stack">
+        <label>Новый логин <input name="new_login" required minlength="4" maxlength="40" pattern="[A-Za-z0-9._\-]+" autocomplete="username" title="Латинские буквы, цифры, точка, дефис, подчёркивание"></label>
+        <label>Текущий пароль <input name="password" type="password" required autocomplete="current-password"></label>
+        <button class="primary">Сменить логин</button>
+      </form>
       <h2>Смена пароля</h2>
       <form id="password-form" class="stack">
         <label>Старый пароль <input name="old_password" type="password" required autocomplete="current-password"></label>

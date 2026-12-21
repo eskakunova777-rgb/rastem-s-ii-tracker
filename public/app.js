@@ -376,6 +376,15 @@ $('#profile-form').addEventListener('submit', async (e) => {
   } catch (err) { profileMessage(err.message); }
 });
 
+$('#change-login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('POST', '/api/me/login', Object.fromEntries(new FormData(e.target)));
+    e.target.reset();
+    profileMessage('Логин изменён. При следующем входе используйте новый.');
+  } catch (err) { profileMessage(err.message); }
+});
+
 $('#password-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
