@@ -44,10 +44,38 @@ fi
 docker tag "$LOCAL:latest" "$LOCAL:prev"
 docker tag "$IMAGE:$TAG" "$LOCAL:latest"
 
+PREV_TAG=$(cat "$D/current_tag" 2>/dev/null || echo "неизвестно")
+
+# Ждёт, пока контейнер станет здоровым (до 90 секунд).
+# Сдаётся сразу, если контейнер падает и перезапускается или помечен unhealthy.
+# Причину неудачи кладёт в переменную WHY.
+wait_healthy() {
+  local st restarts running
+  WHY=""
+  for i in $(seq 1 45); do
+    sleep 2
+    st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' tracker 2>/dev/null || echo none)
+    restarts=$(docker inspect -f '{{.RestartCount}}' tracker 2>/dev/null || echo 0)
+    running=$(docker inspect -f '{{.State.Running}}' tracker 2>/dev/null || echo false)
+    [ "$st" = "healthy" ] && return 0
+    if [ "$st" = "unhealthy" ]; then WHY="проверка здоровья: unhealthy"; return 1; fi
+    if [ "$restarts" -ge 1 ]; then WHY="контейнер падает при запуске (перезапусков: $restarts)"; return 1; fi
+    if [ "$running" != "true" ] && [ "$i" -ge 3 ]; then WHY="контейнер остановился"; return 1; fi
+  done
+  WHY="за 90 секунд не стал здоровым (статус: $st)"
+  return 1
+}
+
 rollback() {
-  log "ОТКАТ на прежний образ: $1"
+  log "ОТКАТ на прежний образ ($PREV_TAG): $1"
+  docker logs --tail 5 tracker 2>&1 | sed 's/^/    лог нового образа: /' >>"$LOG"
   docker tag "$LOCAL:prev" "$LOCAL:latest"
   (cd "$APP" && docker compose up -d >>"$LOG" 2>&1)
+  if wait_healthy; then
+    log "откат удался: работает прежняя версия $(docker exec tracker wget -qO- http://127.0.0.1:3000/healthz 2>/dev/null)"
+  else
+    log "ВНИМАНИЕ: откат не поднялся ($WHY). Нужна ручная проверка: /root/backups и образ tracker-tracker:before-ghcr-2026-12-21"
+  fi
   exit 1
 }
 
@@ -55,14 +83,8 @@ rollback() {
 cd "$APP"
 docker compose up -d >>"$LOG" 2>&1 || rollback "контейнер не запустился"
 
-# 5. Ждём, пока трекер ответит, что здоров (до 90 секунд)
-st=none
-for i in $(seq 1 45); do
-  st=$(docker inspect -f '{{.State.Health.Status}}' tracker 2>/dev/null || echo none)
-  [ "$st" = "healthy" ] && break
-  sleep 2
-done
-[ "$st" = "healthy" ] || rollback "проверка здоровья: $st"
+# 5. Ждём, пока трекер ответит, что здоров
+wait_healthy || rollback "$WHY"
 
 echo "$TAG" > "$D/current_tag"
 VER=$(docker exec tracker wget -qO- http://127.0.0.1:3000/healthz 2>/dev/null)
